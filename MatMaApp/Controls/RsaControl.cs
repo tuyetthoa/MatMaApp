@@ -27,6 +27,7 @@ namespace MatMaApp.Controls
         {
             InitializeComponent();
             KhoiTaoGiaoDien();
+            KhoiTaoKySo();
         }
 
         private void KhoiTaoGiaoDien()
@@ -156,6 +157,86 @@ namespace MatMaApp.Controls
             btnXoa.Click += btnXoa_Click;
 
             cboSoBit.SelectedIndex = 2; // 512 bit
+        }
+
+        TextBox txtChuKy = new TextBox();
+
+        private void KhoiTaoKySo()
+        {
+            FlowLayoutPanel hangNut = (FlowLayoutPanel)btnXoa.Parent!;
+            TableLayoutPanel root = (TableLayoutPanel)hangNut.Parent!;
+
+            ThemNut(hangNut, "Ký", Ky);
+            ThemNut(hangNut, "Xác minh", XacMinh);
+            ThemNut(hangNut, "Lưu khóa", LuuKhoa);
+            ThemNut(hangNut, "Nạp khóa", NapKhoa);
+
+            txtChuKy.Multiline = true;
+            txtChuKy.ScrollBars = ScrollBars.Vertical;
+            txtChuKy.Font = new Font("Consolas", 10F);
+            txtChuKy.Dock = DockStyle.Fill;
+
+            GroupBox gb = new GroupBox { Text = "4. Chữ ký số (Base64)", Dock = DockStyle.Top, Height = 90, Padding = new Padding(8) };
+            gb.Controls.Add(txtChuKy);
+
+            root.RowCount = 6;
+            root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            root.SetRow(lblTrangThai, 5);
+            root.Controls.Add(gb, 0, 4);
+        }
+
+        private void ThemNut(FlowLayoutPanel hang, string ten, Action viec)
+        {
+            Button bt = new Button();
+            CauHinhNut(bt, ten);
+            bt.Click += (s, ev) =>
+            {
+                try { viec(); }
+                catch (Exception ex)
+                {
+                    HienTrangThai("Lỗi: " + ex.Message, true);
+                    MessageBox.Show(ex.Message, "Lỗi", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
+            };
+            hang.Controls.Add(bt);
+        }
+
+        private void Ky()
+        {
+            if (txtBanRo.Text.Length == 0) throw new ArgumentException("Chưa nhập bản rõ.");
+            txtChuKy.Text = RsaSigner.Ky(txtBanRo.Text, DocSo(txtD, "số mũ bí mật d"), DocSo(txtN, "modulus n"));
+            HienTrangThai("Đã ký văn bản.", false);
+        }
+
+        private void XacMinh()
+        {
+            if (txtChuKy.Text.Length == 0) throw new ArgumentException("Chưa có chữ ký.");
+            bool dung = RsaSigner.XacMinh(txtBanRo.Text, txtChuKy.Text, DocSo(txtE, "số mũ công khai e"), DocSo(txtN, "modulus n"));
+            HienTrangThai(dung ? "Chữ ký HỢP LỆ." : "Chữ ký KHÔNG HỢP LỆ.", !dung);
+            MessageBox.Show(dung ? "Chữ ký hợp lệ." : "Chữ ký không hợp lệ.", "Xác minh");
+        }
+
+        private void LuuKhoa()
+        {
+            BigInteger n = DocSo(txtN, "modulus n");
+            BigInteger e = DocSo(txtE, "số mũ công khai e");
+            BigInteger d = txtD.Text.Trim().Length == 0 ? 0 : DocSo(txtD, "số mũ bí mật d");
+
+            using var dlg = new SaveFileDialog { Filter = "File khóa (*.txt)|*.txt", FileName = "rsa_key.txt" };
+            if (dlg.ShowDialog() != DialogResult.OK) return;
+            RsaSigner.LuuKhoa(dlg.FileName, n, e, d);
+            HienTrangThai("Đã lưu khóa.", false);
+        }
+
+        private void NapKhoa()
+        {
+            using var dlg = new OpenFileDialog { Filter = "File khóa (*.txt)|*.txt" };
+            if (dlg.ShowDialog() != DialogResult.OK) return;
+            var khoa = RsaSigner.NapKhoa(dlg.FileName);
+            txtN.Text = khoa.n.ToString();
+            txtE.Text = khoa.e.ToString();
+            txtD.Text = khoa.d == 0 ? "" : khoa.d.ToString();
+            HienTrangThai("Đã nạp khóa.", false);
         }
 
         private Label TaoNhan(string text)
